@@ -18,7 +18,7 @@ FortFront keeps the tokens in module variables, so a program formats one text at
 | `integer,parameter::n=3` | `integer, parameter :: n = 3` |
 | `x(i+1) = 2*a + b`, `n    = 0  ! aligned` | unchanged |
 
-[test/cases.txt](test/cases.txt) shows the style by examples. Fixed form is still missing, and `fo fmt` has a formatter of its own until fortfmt replaces it.
+[test/cases.txt](test/cases.txt) shows the style by examples. `fo fmt` uses it. Fixed form is still missing.
 
 The program `fortfmt [-i INDENTATION] [-l LENGTH] FILE...` formats files in place, for tests.
 It needs 0.3 s for 100,000 lines.

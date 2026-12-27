@@ -15,7 +15,7 @@
 
 1. [x] FortFront lists comments with their places.
 2. [x] Free form. Done when all of our repositories keep their tokens, a second pass changes nothing, and gfortran gives equal object files before and after.
-3. [ ] `fo fmt` uses it, the formatter in fo is deleted.
+3. [x] `fo fmt` uses it, the formatter in fo is deleted.
 4. [ ] [fortgen](https://github.com/lazy-fortran/fortgen), fortad and fortsym use it for generated code, where it can replace code of theirs.
 5. [ ] Fixed form.
 
