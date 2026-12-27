@@ -1,0 +1,20 @@
+name = "fortfmt"
+version = "0.1.0"
+license = "MIT"
+description = "Formatter for Fortran source"
+
+[build]
+auto-executables = false
+auto-examples = false
+auto-tests = true
+
+[fortran]
+implicit-external = true
+
+[dependencies]
+fortfront = { git = "https://github.com/lazy-fortran/fortfront", rev = "6162f84b6b4a4ebacead92110ecd991d79462adc" }
+
+[[executable]]
+name = "fortfmt"
+source-dir = "app"
+main = "main.f90"

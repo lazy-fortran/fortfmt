@@ -1,0 +1,427 @@
+A case has a name, the source and, behind ---, the formatted source. Without
+--- it has to stay as it is. Settings stand behind the name: i = indentation,
+l = line length. Formatting the result has to change nothing.
+
+=== every construct has a depth i=4
+module m
+use iso_c_binding, only:c_int
+type point
+real :: x
+contains
+procedure :: shift => shift_point
+end type point
+type, extends(point) :: point3
+real :: z
+end type
+type (point) :: origin
+enum, bind(c)
+enumerator :: red
+end enum
+interface
+subroutine s(a) bind(c)
+integer(c_int), value :: a
+end subroutine
+module function f(a)
+end function
+end interface
+abstract interface
+module procedure g
+end interface
+contains
+pure real(kind=8) function h(a) result(r)
+select type (a)
+type is (point3)
+r = 1
+class default
+where (b > 0)
+b = 1
+elsewhere
+b = 2
+end where
+end select
+outer: do i = 1, n
+if (a) then
+x = 1
+else if (b) then
+x = 2
+else
+x = 3
+endif
+if (a) cycle outer
+end do outer
+do concurrent (i = 1:n)
+block
+integer k
+associate (q => p)
+critical
+end critical
+end associate
+end block
+end do
+end function h
+module procedure s2
+x = 1
+end procedure s2
+end module m
+---
+module m
+    use iso_c_binding, only: c_int
+    type point
+        real :: x
+    contains
+        procedure :: shift => shift_point
+    end type point
+    type, extends(point) :: point3
+        real :: z
+    end type
+    type (point) :: origin
+    enum, bind(c)
+        enumerator :: red
+    end enum
+    interface
+        subroutine s(a) bind(c)
+            integer(c_int), value :: a
+        end subroutine
+        module function f(a)
+        end function
+    end interface
+    abstract interface
+        module procedure g
+    end interface
+contains
+    pure real(kind=8) function h(a) result(r)
+        select type (a)
+        type is (point3)
+            r = 1
+        class default
+            where (b > 0)
+                b = 1
+            elsewhere
+                b = 2
+            end where
+        end select
+        outer: do i = 1, n
+            if (a) then
+                x = 1
+            else if (b) then
+                x = 2
+            else
+                x = 3
+            endif
+            if (a) cycle outer
+        end do outer
+        do concurrent (i = 1:n)
+            block
+                integer k
+                associate (q => p)
+                    critical
+                    end critical
+                end associate
+            end block
+        end do
+    end function h
+    module procedure s2
+        x = 1
+    end procedure s2
+end module m
+
+=== words of the language as names i=4
+program p
+real :: do(3), function, type, block, end_if
+block = 1
+do(2) = x
+if(1) = 2
+type%end = 3
+select => null()
+kind_function = 4
+end file 10
+if (x > 0) y = athen
+print *, function
+end program p
+---
+program p
+    real :: do(3), function, type, block, end_if
+    block = 1
+    do(2) = x
+    if(1) = 2
+    type%end = 3
+    select => null()
+    kind_function = 4
+    end file 10
+    if (x > 0) y = athen
+    print *, function
+end program p
+
+=== blanks between tokens
+program p
+    integer,parameter::n=3,m = -1
+    real,pointer :: a( : , : )=>null()
+    if(n==1.and..not.b)x=f(a,b,key=1)
+    if (n.eq.1 .or.m>=2)then
+    end if
+    do while(i<n)
+    end do
+    do i=1,n
+        call s( x , y )
+        x(i+1) = -y(i-1)*2**n + 3
+        print*,'a,b=c',"if(x)"
+        write(*,*) a//b
+    end do
+    select case(n)
+    case(1:)
+    end select
+    if (x) call s (a) !c
+end program p
+---
+program p
+    integer, parameter :: n = 3, m = -1
+    real, pointer :: a(:, :) => null()
+    if (n == 1 .and. .not. b) x = f(a, b, key=1)
+    if (n .eq. 1 .or. m >= 2) then
+    end if
+    do while (i < n)
+    end do
+    do i = 1, n
+        call s(x, y)
+        x(i+1) = -y(i-1)*2**n + 3
+        print*, 'a,b=c', "if(x)"
+        write(*, *) a//b
+    end do
+    select case (n)
+    case (1:)
+    end select
+    if (x) call s (a) !c
+end program p
+
+=== operators that are defined, arrays and formats keep their blanks
+module m
+    interface operator(==)
+        procedure :: e
+    end interface
+    interface operator(.and.)
+    end interface
+    interface assignment(=)
+    end interface
+    interface operator( /= )
+    end interface
+    integer :: a(2) = (/ 1, 2 /), b(2) = [ 1, 2 ]
+    character(len=*), parameter :: c = 1_'x', d = k_"y"
+    real :: e = 1.0_dp, f = .5e-3, g = z'ff'
+10  format (1x,i5,3habc,'a , b')
+end module m
+
+=== somebody has aligned this
+type :: t
+    integer :: jobs    = 0  !! aligned
+    integer :: n       = 0  !! aligned
+    integer :: m = 0 ! single
+end type t
+a = [ 1,  -2, &
+     10,   3]
+
+=== a comment stays in its column
+x=1     ! first
+yy = 1  ! second
+z=(1+2)! third
+---
+x = 1   ! first
+yy = 1  ! second
+z = (1+2) ! third
+
+=== continued lines move with their statement i=4
+module m
+integer, parameter :: v(2) = [ &
+    f(1, &
+        2), & ! first
+    ! between
+    f(3, &
+          4)]
+contains
+integer function f(a) &
+bind(C, name="f")
+if (a > 0 .and. &
+b) then
+else if (a < 0 .and. &
+    a > -9) then
+end if
+end function f
+end module m
+---
+module m
+    integer, parameter :: v(2) = [ &
+        f(1, &
+            2), & ! first
+        ! between
+        f(3, &
+              4)]
+contains
+    integer function f(a) &
+        bind(C, name="f")
+        if (a > 0 .and. &
+            b) then
+        else if (a < 0 .and. &
+            a > -9) then
+        end if
+    end function f
+end module m
+
+=== continued texts and words i=4
+program p
+text = 'left  &
+! between
+    &right! no comment'
+text = 'left &
+ right ,x'
+call lo&
+&ng(a,b)
+x = 1.&
+&5
+end program p
+---
+program p
+    text = 'left  &
+        ! between
+        &right! no comment'
+    text = 'left &
+ right ,x'
+    call lo&
+        &ng(a, b)
+    x = 1.&
+        &5
+end program p
+
+=== labels i=4
+subroutine s(x)
+if (x > 0) go to 800
+do
+      800     call g(x, &
+                  x)
+end do
+20 if (x > 1) then
+x = 1
+end if
+do 30 i = 1, n
+do 30 j = 1, n
+x = 1
+30 continue
+do 40 i = 1, n
+40 x = 2
+end subroutine s
+---
+subroutine s(x)
+    if (x > 0) go to 800
+    do
+800     call g(x, &
+            x)
+    end do
+20  if (x > 1) then
+        x = 1
+    end if
+    do 30 i = 1, n
+        do 30 j = 1, n
+            x = 1
+30  continue
+    do 40 i = 1, n
+40      x = 2
+end subroutine s
+
+=== several statements in a line i=4
+module m
+interface s; module procedure f; end interface
+contains
+do i = 1, n; x = i
+end do; y = 1
+end module m
+---
+module m
+    interface s; module procedure f; end interface
+contains
+    do i = 1, n; x = i
+    end do; y = 1
+end module m
+
+=== branches of the preprocessor start at the same depth i=4
+#ifdef A
+subroutine s(a)
+#else
+subroutine s(b)
+#endif
+#define TWO(a) call f(a); \
+        call   g(a)
+x = 1
+end subroutine s
+---
+#ifdef A
+subroutine s(a)
+#else
+subroutine s(b)
+#endif
+#define TWO(a) call f(a); \
+        call   g(a)
+    x = 1
+end subroutine s
+
+=== the indentation of the source is taken
+module m
+  implicit none
+contains
+    subroutine s
+  x = 1
+    end subroutine
+  subroutine t
+  end subroutine
+end module
+---
+module m
+  implicit none
+contains
+  subroutine s
+    x = 1
+  end subroutine
+  subroutine t
+  end subroutine
+end module
+
+=== long lines break at the outermost comma or operator l=40
+program p
+    call long_name(first, second(1, 2, 3), third, fourth(1, 2, 3)) ! note
+    x = first*second + third*fourth(1, 2, 3) + fifth
+    print '(a)', 'a text that is longer than the line and stays'
+    y = 1 ! a comment that is longer than the line does not count
+end program p
+---
+program p
+    call long_name(first, &
+        second(1, 2, 3), third, &
+        fourth(1, 2, 3)) ! note
+    x = first*second + &
+        third*fourth(1, 2, 3) + fifth
+    print '(a)', &
+        'a text that is longer than the line and stays'
+    y = 1 ! a comment that is longer than the line does not count
+end program p
+
+=== unfinished source is not damaged i=4
+subroutine s
+if (x > 0) then
+call f(a,b
+y = 'no end ,x
+end do end if (
+---
+subroutine s
+    if (x > 0) then
+        call f(a, b
+y = 'no end ,x
+    end do end if (
+
+=== blanks at the end
+x = 1   
+   
+! note  
+y = 2	
+---
+x = 1
+
+! note
+y = 2
+
