@@ -14,7 +14,7 @@ module fortfmt
     use names, only: open_names
     implicit none
     private
-    public :: format_source
+    public :: format_source, format_lines
 
     character(len=1), parameter :: newline = achar(10), return_key = achar(13), tab = achar(9)
     character(len=3), parameter :: utf8_mark = char(239)//char(187)//char(191)
@@ -73,6 +73,95 @@ contains
         text = formatted(first:)
         call read_source(text, words)
         call save_tokens(text, words, after, comments_after)
+        call compare(before, after, comments_before, comments_after, error)
+        if (len(error) > 0) formatted = source
+    end subroutine format_source
+
+    subroutine format_lines(source, first, formatted, next_lead, error, indentation, &
+            line_length, continue_open)
+        !! For editors: the lines of `source` from line `first` to its end, which
+        !! is the end of a line or the place of the cursor. What stands before
+        !! gives the depth and stays. Lines that are indented otherwise than
+        !! `format_source` would do it stay in line with the statement before.
+        character(len=*), intent(in) :: source
+        integer, intent(inout) :: first !! becomes the first line of its statement
+        character(len=:), allocatable, intent(out) :: formatted !! without the last line end
+        integer, intent(out) :: next_lead !! blanks in front of a line behind them
+        character(len=:), allocatable, intent(out) :: error !! as in `format_source`
+        integer, intent(in), optional :: indentation, line_length !! as in `format_source`
+        logical, intent(in), optional :: continue_open
+        !! `&` behind a statement that cannot end here, `call f(a,` or `x = a +`
+
+        type(saved_token_t), allocatable :: before(:), after(:)
+        type(buffer) :: words, output
+        character(len=:), allocatable :: text, old, comments_before, comments_after
+        integer :: width, limit, from
+        logical :: has_return, adds
+
+        text = source//newline
+        width = 0
+        if (present(indentation)) width = max(0, indentation)
+        limit = 132
+        if (present(line_length)) limit = line_length
+        adds = .false.
+        if (present(continue_open)) adds = continue_open
+        has_return = index(text, return_key//newline) > 0
+
+        call read_source(text, words)
+        call find_first(text, first, from)
+        if (width == 0) width = own_width(text)
+        call open_buffer(output, 2*(len(text) - from) + 100)
+        call write_lines(text, width, limit, has_return, output, from, adds, next_lead)
+        call take_text(output, '', formatted)
+
+        old = text(from:)
+        call read_source(old, words)
+        call save_tokens(old, words, before, comments_before)
+        call read_source(formatted, words)
+        call save_tokens(formatted, words, after, comments_after)
+        call compare(before, after, comments_before, comments_after, error)
+        if (len(error) > 0) formatted = old
+        formatted = formatted(:len(formatted) - 1)
+    end subroutine format_lines
+
+    subroutine find_first(text, line, from)
+        !! `from`: the place where `line` begins, or the statement it goes on with.
+        character(len=*), intent(in) :: text
+        integer, intent(inout) :: line
+        integer, intent(out) :: from
+
+        integer :: i, s, t, start
+
+        from = 1
+        do i = 2, line
+            from = from + index(text(from:), newline)
+        end do
+        do s = statements, 1, -1
+            t = statement(s)%first
+            if (token(t)%kind == k_end) cycle
+            if (token(t)%place >= from) cycle
+            do while (token(t + 1)%kind /= k_end)
+                t = t + 1
+            end do
+            i = token_end(text, t)
+            if (i <= from) then
+                i = i + verify_blank(text(i:))
+                if (text(i:i) /= '&') exit
+            end if
+            start = line_start(text, token(statement(s)%first)%place)
+            do i = start, from - 1
+                if (text(i:i) == newline) line = line - 1
+            end do
+            from = start
+        end do
+    end subroutine find_first
+
+    subroutine compare(before, after, comments_before, comments_after, error)
+        type(saved_token_t), intent(in) :: before(:), after(:)
+        character(len=*), intent(in) :: comments_before, comments_after
+        character(len=:), allocatable, intent(out) :: error
+
+        error = ''
         if (size(before) /= size(after)) then
             error = 'the formatted source would have other tokens'
         else if (any(before%kind /= after%kind .or. before%value /= after%value .or. &
@@ -82,8 +171,7 @@ contains
         else if (comments_before /= comments_after) then
             error = 'the formatted source would have other comments'
         end if
-        if (len(error) > 0) formatted = source
-    end subroutine format_source
+    end subroutine compare
 
     subroutine read_source(text, source)
         character(len=*), intent(in) :: text
@@ -173,37 +261,60 @@ contains
     end subroutine take_text
 
     integer function own_width(text) result(width)
-        !! The step most statements in the first level have, 4 without any.
+        !! The step most statements in the first level have. If they have none,
+        !! the most frequent one from a statement to a deeper one, 4 without any.
         character(len=*), intent(in) :: text
 
-        integer :: s, first, lead, count(8)
+        integer :: s, first, lead, last_lead, last_depth, count(8), step(8)
 
         count = 0
+        step = 0
+        last_lead = 0
+        last_depth = 0
         call open_nesting()
         do s = 1, statements
             call enter_statement(s)
-            if (statement_depth /= 1 .or. token(statement(s)%first)%place > len(text)) cycle
+            if (token(statement(s)%first)%place > len(text)) cycle
+            if (token(statement(s)%first)%kind == k_end) cycle
             first = line_start(text, token(statement(s)%first)%place)
-            lead = leading_blanks(text(first:)) + 1
-            if (first + lead - 1 /= token(statement(s)%first)%place) cycle
-            lead = lead - 1
-            if (lead >= 1 .and. lead <= 8) count(lead) = count(lead) + 1
+            lead = verify_blank(text(first:))
+            if (first + lead /= token(statement(s)%first)%place) cycle
+            if (leading_blanks(text(first:)) /= lead) cycle ! tabs
+            if (statement_depth == 1 .and. lead >= 1 .and. lead <= 8) count(lead) = count(lead) + 1
+            if (statement_depth == last_depth + 1 .and. lead > last_lead .and. &
+                lead <= last_lead + 8) step(lead - last_lead) = step(lead - last_lead) + 1
+            last_lead = lead
+            last_depth = statement_depth
         end do
         width = 4
-        if (any(count > 0)) width = maxloc(count, dim=1)
+        if (any(count > 0)) then
+            width = maxloc(count, dim=1)
+        else if (any(step > 0)) then
+            width = maxloc(step, dim=1)
+        end if
     end function own_width
 
-    subroutine write_lines(text, width, limit, has_return, output)
+    subroutine write_lines(text, width, limit, has_return, output, from, continue_open, &
+            next_lead)
+        !! With `from` only the lines from this place on.
         character(len=*), intent(in) :: text
         integer, intent(in) :: width, limit
         logical, intent(in) :: has_return
         type(buffer), intent(inout) :: output
+        integer, intent(in), optional :: from
+        logical, intent(in), optional :: continue_open
+        integer, intent(out), optional :: next_lead
 
         character(len=:), allocatable :: line, line_code, tail
         integer :: first, last, start, behind, t, s, c, lead, old_lead, head_lead, head_indent
-        integer :: label_length
-        logical :: continues, is_macro
+        integer :: label_length, begin, shift
+        logical :: continues, is_macro, is_first, must_go_on
 
+        begin = 1
+        if (present(from)) begin = from
+        shift = 0
+        lead = 0
+        is_first = .true.
         t = 1
         s = 1
         c = 1
@@ -214,6 +325,7 @@ contains
         first = 1
         call open_nesting()
         do while (first <= len(text))
+            if (first == begin) shift = head_lead - head_indent
             last = first + index(text(first:), newline) - 2
             start = first + verify_blank(text(first:last))
             behind = last + 1
@@ -270,6 +382,19 @@ contains
                     if (token(t)%place == start) label_length = 0
                 end if
                 call follow_statements(s, last, lead, width, continues .or. start == behind)
+                if (.not. continues) lead = max(0, lead + shift)
+                if (first < begin) then
+                    if (start < behind) then
+                        if (.not. continues .and. label_length == 0) then
+                            head_lead = old_lead
+                            head_indent = lead
+                        end if
+                        line_code = trimmed(text(start:behind - 1))
+                        continues = line_code(len(line_code):) == '&'
+                    end if
+                    first = last + 2
+                    cycle
+                end if
                 if (start == behind) then
                     line = repeat(' ', lead)//tail
                 else
@@ -288,15 +413,61 @@ contains
                     else
                         line = repeat(' ', lead)
                     end if
+                    is_first = .not. continues
+                    must_go_on = .false.
+                    if (present(continue_open)) &
+                        must_go_on = continue_open .and. last + 1 == len(text) .and. is_open()
                     call put_code(text, start, behind, t, line, tail, limit, &
-                        min(lead, head_indent) + width, continues, has_return, output)
+                        min(lead, head_indent) + width, continues, has_return, output, must_go_on)
                 end if
+            end if
+            if (first < begin) then
+                first = last + 2
+                cycle
             end if
             if (has_return) line = line//return_key
             call put_text(output, line//newline)
             first = last + 2
         end do
+        if (.not. present(next_lead)) return
+        next_lead = max(0, depth_now*width + shift)
+        if (continues) next_lead = merge(head_indent + width, lead, is_first)
     end subroutine write_lines
+
+    logical function is_open() result(r)
+        !! The last statement cannot end where it does.
+        integer :: t
+
+        t = tokens
+        do while (t > 1)
+            if (token(t)%kind /= k_end) exit
+            t = t - 1
+        end do
+        r = depth(t) > 0
+        if (r) return
+        if (token(t)%kind == k_dotted) then
+            r = is_spaced(t)
+        else if (token(t)%kind == k_symbol) then
+            r = is_spaced(t) .or. is_symbol(t, ',') .or. is_symbol(t, '%') .or. &
+                is_symbol(t, '+') .or. is_symbol(t, '-') .or. is_symbol(t, '*', '*') .or. &
+                is_symbol(t, '/', '/')
+            ! `read *` and `write (*, *)` end with one of these, `format (/)` too.
+            if (is_symbol(t, '*') .or. is_symbol(t, '/')) r = any_equals(t)
+        end if
+    end function is_open
+
+    logical function any_equals(behind) result(r)
+        !! The statement of token `behind` is an assignment so far.
+        integer, intent(in) :: behind
+        integer :: t
+
+        r = .false.
+        do t = behind - 1, 1, -1
+            if (token(t)%kind == k_end) return
+            r = is_symbol(t, '=') .and. depth(t) == 0
+            if (r) return
+        end do
+    end function any_equals
 
     subroutine follow_statements(s, last, lead, width, keeps_lead)
         !! Every statement that starts in this line. The first one gives the lead.
@@ -319,14 +490,14 @@ contains
     end subroutine follow_statements
 
     subroutine put_code(text, start, behind, first_token, line, tail, limit, next_lead, &
-            continues, has_return, output)
+            continues, has_return, output, must_go_on)
         !! Appends the code from `start` to `behind` and the comment `tail` to
         !! `line`. Writes the front parts of a line that is too long.
         character(len=*), intent(in) :: text, tail
         integer, intent(in) :: start, behind, first_token, limit, next_lead
         character(len=:), allocatable, intent(inout) :: line
         logical, intent(inout) :: continues
-        logical, intent(in) :: has_return
+        logical, intent(in) :: has_return, must_go_on
         type(buffer), intent(inout) :: output
 
         integer, allocatable :: place(:), rank(:)
@@ -376,6 +547,10 @@ contains
         code_end = max(code_end, i - 1) ! 1H and a blank
         if (i <= code_end) line = line//text(i:code_end)
         continues = text(code_end:code_end) == '&'
+        if (must_go_on .and. .not. continues) then
+            line = line//' &'
+            continues = .true.
+        end if
         shift = len(line) - old_length - (code_end - start + 1)
 
         if (limit > 0) call break_line(line, place(:breaks), rank(:breaks), limit, next_lead, &
