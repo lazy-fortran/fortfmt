@@ -8,7 +8,7 @@
 - Two or more blanks between tokens stay, because they align something. The blanks around `+`, `-`, `*`, `/` and `//` stay, because they show the order of evaluation.
 - Afterwards it compares the tokens and comments before and after. If they differ, the text stays as it was and an error is returned.
 - Two settings: indentation, by default that of the source, and line length, by default 132.
-- One procedure: text and settings in, text or error out. No files, no state. Finding files and storing results is the task of fo.
+- One procedure for a whole text and one for the statement at the cursor of an editor: text and settings in, text or error out. No files, no state. Finding files and storing results is the task of fo.
 - Fixed form is formatted as fixed form.
 
 ## Steps

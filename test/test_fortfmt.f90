@@ -1,6 +1,6 @@
 program test_fortfmt
     !! The cases of `cases.txt`, and texts whose line ends or bytes matter.
-    use fortfmt, only: format_source
+    use fortfmt, only: format_lines, format_source
     implicit none
     character(len=1), parameter :: nl = achar(10), cr = achar(13)
     integer :: failures, passed
@@ -17,10 +17,57 @@ program test_fortfmt
         char(239)//char(187)//char(191)//'x = 1'//nl, 0, 132)
     call expect('Hollerith constant with a blank', 'x=1H '//nl, 'x = 1H '//nl, 0, 132)
     call expect_error('fixed form', '!$fo language(1977) form(fixed)'//nl//'      x=1'//nl)
+    call test_lines()
     print '(i0,a,i0,a)', passed, ' passed, ', failures, ' failed'
     if (failures > 0 .or. passed < 20) error stop 1
 
 contains
+
+    subroutine test_lines()
+        !! `format_lines`: only the last statement, at the depth of what is before.
+        character(len=*), parameter :: head = 'subroutine s'//nl//'    if (a) then'//nl
+        character(len=*), parameter :: deep = 'module m'//nl//'contains'//nl// &
+            'subroutine s'//nl//'  integer::k'//nl//'  do k=1,2'//nl
+
+        call expect_lines('the lines before stay', head//'b=1', 3, 'b = 1', 3, 8, 8)
+        call expect_lines('behind a head', head, 3, '', 3, 0, 8)
+        call expect_lines('a head', 'do i=1,3', 1, 'do i = 1, 3', 1, 0, 4)
+        call expect_lines('end of a block', head//'        end if', 3, 'end if', 3, 4, 4)
+        call expect_lines('no end of a block', head//'    endpoint', 3, 'endpoint', 3, 8, 8)
+        call expect_lines('own style', deep//'k=2', 6, 'k = 2', 6, 4, 4)
+        call expect_lines('own style, end', deep//'    k = 2'//nl//'end do', 7, 'end do', 7, 2, 2)
+        call expect_lines('the whole statement', 'x=f(1, &'//nl//'2)', 2, &
+            'x = f(1, &'//nl//'    2)', 1, 0, 0)
+        call expect_lines('continued already', 'x=1+ &', 1, 'x = 1+ &', 1, 0, 4)
+        call expect_lines('open parenthesis', 'call f(a,', 1, 'call f(a, &', 1, 0, 4)
+        call expect_lines('open parenthesis again', 'call f(a, &'//nl//'        b,', 2, &
+            'call f(a, &'//nl//'        b, &', 1, 0, 8)
+        call expect_lines('open operator', 'x = a .and. ! why', 1, 'x = a .and. & ! why', 1, 0, 4)
+        call expect_lines('open product', 'x = a *', 1, 'x = a * &', 1, 0, 4)
+        call expect_lines('a star that ends', 'print *', 1, 'print *', 1, 0, 0)
+        call expect_lines('open text', 'print *, "a', 1, 'print *, "a', 1, 0, 0)
+        call expect_lines('two statements', 'a=1; b=2', 1, 'a = 1; b = 2', 1, 0, 0)
+        call expect_lines('too long', 'call long_name(first_argument, second_argument)', 1, &
+            'call long_name(first_argument, &'//nl//'    second_argument)', 1, 0, 0)
+        call expect_lines('comment', head//'! note', 3, '! note', 3, 8, 8)
+    end subroutine test_lines
+
+    subroutine expect_lines(name, source, line, expected, first, lead, next)
+        !! The first line of the result has `lead` blanks more than `expected`.
+        character(len=*), intent(in) :: name, source, expected
+        integer, intent(in) :: line, first, lead, next
+        character(len=:), allocatable :: formatted, error
+        character(len=20) :: numbers, wanted
+        integer :: from, next_lead
+
+        from = line
+        call format_lines(source, from, formatted, next_lead, error, line_length=40, &
+            continue_open=.true.)
+        call check(name//': '//error, formatted, repeat(' ', lead)//expected)
+        write (numbers, '(2(i0,1x))') from, next_lead
+        write (wanted, '(2(i0,1x))') first, next
+        call check(name//', first line and next indentation', trim(numbers), trim(wanted))
+    end subroutine expect_lines
 
     subroutine run_cases(path)
         character(len=*), intent(in) :: path
