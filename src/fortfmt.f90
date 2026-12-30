@@ -14,7 +14,7 @@ module fortfmt
     use names, only: open_names
     implicit none
     private
-    public :: format_source, format_lines
+    public :: format_source, format_lines, indentation_of
 
     character(len=1), parameter :: newline = achar(10), return_key = achar(13), tab = achar(9)
     character(len=3), parameter :: utf8_mark = char(239)//char(187)//char(191)
@@ -109,9 +109,8 @@ contains
 
         call read_source(text, words)
         call find_first(text, first, from)
-        ! The lines that are typed count without others before. More than 4 blanks
-        ! are those of the editor and own ones behind them.
-        if (width == 0) width = own_width(text(:from - 1), min(own_width(text, 4), 4))
+        ! Not from the lines that are being typed.
+        if (width == 0) width = own_width(text(:from - 1), 4)
         call open_buffer(output, 2*(len(text) - from) + 100)
         call write_lines(text, width, limit, has_return, output, from, adds, next_lead)
         call take_text(output, '', formatted)
@@ -125,6 +124,17 @@ contains
         if (len(error) > 0) formatted = old
         formatted = formatted(:len(formatted) - 1)
     end subroutine format_lines
+
+    integer function indentation_of(source) result(width)
+        !! Blanks per level in `source`, 0 if nothing in it is indented. For
+        !! `format_lines` in an editor, which also knows the lines behind.
+        character(len=*), intent(in) :: source
+
+        type(buffer) :: words
+
+        call read_source(source//newline, words)
+        width = own_width(source//newline, 0)
+    end function indentation_of
 
     subroutine find_first(text, line, from)
         !! `from`: the place where `line` begins, or the statement it goes on with.

@@ -1,6 +1,6 @@
 program test_fortfmt
     !! The cases of `cases.txt`, and texts whose line ends or bytes matter.
-    use fortfmt, only: format_lines, format_source
+    use fortfmt, only: format_lines, format_source, indentation_of
     implicit none
     character(len=1), parameter :: nl = achar(10), cr = achar(13)
     integer :: failures, passed
@@ -38,6 +38,11 @@ contains
         call expect_lines('own style, end', deep//'    k = 2'//nl//'end do', 7, 'end do', 7, 2, 2)
         call expect_lines('too many blanks in the first line', 'program p'//nl//'        i', 2, &
             'i', 2, 4, 4)
+        call expect_lines('two blanks in the first line', 'program p'//nl//'  i'//nl//'  j', 2, &
+            'i'//nl//'    j', 2, 4, 4)
+        call expect_width('two blanks', deep, 2)
+        call expect_width('a level of 3', 'program p'//nl//'do i=1,2'//nl//'   j=i'//nl//'end do', 3)
+        call expect_width('nothing indented', 'program p'//nl//'i=1', 0)
         call expect_lines('the whole statement', 'x=f(1, &'//nl//'2)', 2, &
             'x = f(1, &'//nl//'    2)', 1, 0, 0)
         call expect_lines('continued already', 'x=1+ &', 1, 'x = 1+ &', 1, 0, 4)
@@ -53,6 +58,16 @@ contains
             'call long_name(first_argument, &'//nl//'    second_argument)', 1, 0, 0)
         call expect_lines('comment', head//'! note', 3, '! note', 3, 8, 8)
     end subroutine test_lines
+
+    subroutine expect_width(name, source, width)
+        character(len=*), intent(in) :: name, source
+        integer, intent(in) :: width
+        character(len=20) :: number, wanted
+
+        write (number, '(i0)') indentation_of(source)
+        write (wanted, '(i0)') width
+        call check('indentation, '//name, trim(number), trim(wanted))
+    end subroutine expect_width
 
     subroutine expect_lines(name, source, line, expected, first, lead, next)
         !! The first line of the result has `lead` blanks more than `expected`.

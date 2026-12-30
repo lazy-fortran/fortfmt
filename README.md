@@ -19,6 +19,7 @@ call format_lines(source, first, formatted, next_lead, error, indentation=0, lin
 
 `formatted` replaces the lines from `first` on, where the statement begins. `next_lead` is the indentation of the next line, and `continue_open` puts `&` behind a statement
 that cannot end there, such as `call f(a,`. In a file with another style the lines keep in line with the statement before. A call takes 1 ms per 1,000 lines in front of the cursor.
+With `indentation=0` the lines in front give the indentation. `indentation_of(source)` measures it in the whole file.
 
 `error` is empty, or says why `formatted` is the unchanged source. Before and after have the same tokens and comments, otherwise it is an error.
 FortFront keeps the tokens in module variables, so a program formats one text at a time.
