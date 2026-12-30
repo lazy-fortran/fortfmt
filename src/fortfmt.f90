@@ -65,7 +65,7 @@ contains
         if (present(line_length)) limit = line_length
         call read_source(text, words)
         call save_tokens(text, words, before, comments_before)
-        if (width == 0) width = own_width(text)
+        if (width == 0) width = own_width(text, 4)
         call open_buffer(output, len(text) + len(text)/4 + 100)
         call write_lines(text, width, limit, has_return, output)
         call take_text(output, source(:first - 1), formatted)
@@ -109,7 +109,9 @@ contains
 
         call read_source(text, words)
         call find_first(text, first, from)
-        if (width == 0) width = own_width(text)
+        ! The lines that are typed count without others before. More than 4 blanks
+        ! are those of the editor and own ones behind them.
+        if (width == 0) width = own_width(text(:from - 1), min(own_width(text, 4), 4))
         call open_buffer(output, 2*(len(text) - from) + 100)
         call write_lines(text, width, limit, has_return, output, from, adds, next_lead)
         call take_text(output, '', formatted)
@@ -260,10 +262,11 @@ contains
         end do
     end subroutine take_text
 
-    integer function own_width(text) result(width)
+    integer function own_width(text, otherwise) result(width)
         !! The step most statements in the first level have. If they have none,
-        !! the most frequent one from a statement to a deeper one, 4 without any.
+        !! the most frequent one from a statement to a deeper one.
         character(len=*), intent(in) :: text
+        integer, intent(in) :: otherwise !! without any
 
         integer :: s, first, lead, last_lead, last_depth, count(8), step(8)
 
@@ -286,7 +289,7 @@ contains
             last_lead = lead
             last_depth = statement_depth
         end do
-        width = 4
+        width = otherwise
         if (any(count > 0)) then
             width = maxloc(count, dim=1)
         else if (any(step > 0)) then
