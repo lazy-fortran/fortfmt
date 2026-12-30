@@ -36,6 +36,8 @@ contains
         call expect_lines('no end of a block', head//'    endpoint', 3, 'endpoint', 3, 8, 8)
         call expect_lines('own style', deep//'k=2', 6, 'k = 2', 6, 4, 4)
         call expect_lines('own style, end', deep//'    k = 2'//nl//'end do', 7, 'end do', 7, 2, 2)
+        call expect_lines('too many blanks in the first line', 'program p'//nl//'        i', 2, &
+            'i', 2, 4, 4)
         call expect_lines('the whole statement', 'x=f(1, &'//nl//'2)', 2, &
             'x = f(1, &'//nl//'    2)', 1, 0, 0)
         call expect_lines('continued already', 'x=1+ &', 1, 'x = 1+ &', 1, 0, 4)
