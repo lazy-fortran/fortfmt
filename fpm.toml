@@ -12,7 +12,7 @@ auto-tests = true
 implicit-external = true
 
 [dependencies]
-fortfront = { git = "https://github.com/lazy-fortran/fortfront", rev = "697d6505dc1f6373659de93f99ea43ff23e75701" }
+fortfront = { git = "https://github.com/lazy-fortran/fortfront", rev = "046e21346929b57b785132c45e4f8539a4f9deb8" }
 
 [[executable]]
 name = "fortfmt"
